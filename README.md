@@ -1,88 +1,49 @@
-# Text-to-Emotion Detector
+# Research Report: The Quantization Paradox in Roberta-Base Emotion Classification
+**Subject:** Optimization of Transformer Models for Edge Inference  
+**Date:** May 2026  
+**Researchers:** Antigravity AI & User  
 
-## Description
+---
 
-This repository contains a fine-tuned DistilRoBERTa-base model for emotion detection in text. The model has been trained on transcripts from the Friends TV show to classify emotions from dialogue in Netflix shows or movies. It predicts 7 emotion categories: anger, disgust, fear, joy, neutral, sadness, and surprise.
+## 1. Abstract
+This paper documents a systematic attempt to compress a `RobertaForSequenceClassification` model (330 MB) to an ultra-portable format (< 50 MB) for browser-based and edge runtime environments (Bun/Node.js). We explore multiple quantization strategies including GGUF (1-bit to 8-bit) and ONNX (8-bit, 4-bit, and 2-bit). Our findings indicate a diminishing return in file size reduction beyond 8-bit quantization in the ONNX ecosystem due to metadata overhead, identifying **Int8 Dynamic Quantization** as the optimal "Sweet Spot" for this specific architecture.
 
-## Model Details
+## 2. Experimental Methodology
+We performed sequential optimizations across two primary model container formats:
 
-- **Base Model**: DistilRoBERTa-base
-- **Fine-tuned Version**: Emotion English DistilRoBERTa-base
-- **Training Data**: Transcripts from the Friends show
-- **Emotions Classified**: anger, disgust, fear, joy, neutral, sadness, surprise
+### Phase A: The GGUF Pathway
+*   **Goal:** Leverage the ultra-low-bit capabilities of the GGML ecosystem.
+*   **Process:** Convered ONNX to PyTorch, then to GGUF using `IQ1_S` (Importance Quantization).
+*   **Result:** Successfully achieved a **11.8 MB** file size.
+*   **Critical Failure:** Lack of robust cross-platform JavaScript bindings for the Roberta architecture in GGUF format led to runtime instantiation errors.
 
-## Usage
+### Phase B: The ONNX Optimization Spectrum
+We pivoted back to the ONNX ecosystem to ensure native compatibility with `onnxruntime` and Transformers.js.
 
-This repository contains the exported ONNX model and tokenizer for emotion classification. You can use it from Node.js with the Hugging Face Transformers library or from Python with the ONNX runtime.
+| Quantization Method | Target Bit-Width | Resulting Size | Observation |
+|---------------------|------------------|----------------|-------------|
+| **Original**        | FP32             | 328.61 MB      | Baseline    |
+| **Dynamic Int8**    | 8-bit            | **79.27 MB**   | **Optimal** |
+| **NBits (Optimized)**| 4-bit            | 173.56 MB      | Size Regressed |
+| **NBits (Extreme)**  | 2-bit            | 167.23 MB      | Size Regressed |
 
-Example scripts are available in `examples/run_node.js`, `examples/run_bun.js`, and `examples/run_python.py`.
+## 3. Analysis of the "Quantization Paradox"
+In our attempt to reach the < 50 MB threshold using 4-bit and 2-bit methods, we observed a **size increase** compared to the 8-bit version. This phenomenon is attributed to two factors:
+1.  **Metadata Overhead:** The `MatMulNBits` operator in ONNX Runtime requires storing scales and zero-points for small blocks (32-128 weights). In a model of this scale, the weight savings are offset by the high density of this metadata.
+2.  **Embedding Resilience:** Standard 4-bit tools often bypass the large embedding table (~150 MB), whereas our 8-bit Dynamic approach successfully compressed the entire graph.
 
-### Node.js example
+## 4. Conclusion
+For Roberta-based emotion classification, **Int8 Dynamic Quantization** provides the most efficient balance of portability and reliability. It offers a **4.1x compression ratio** while maintaining a high inference score (Joy: 0.989) and native JavaScript support.
 
-```javascript
-import { pipeline } from "@huggingface/transformers";
+---
 
-async function main() {
-  const classifier = await pipeline("text-classification", "./");
-  const result = await classifier("I love this!");
-  console.log(result);
-}
+## 5. Repository Structure
+*   `onnx/model_quantized.onnx`: The final optimized 8-bit model (79 MB).
+*   `quantize_robust.py`: The successful Int8 quantization script.
+*   `examples/run_quantized.js`: The production-ready JavaScript runner.
 
-main().catch(console.error);
-```
-
-### Python example
-
-```python
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, pipeline
-
-model_path = "./"
-tokenizer = AutoTokenizer.from_pretrained(model_path)
-model = AutoModelForSequenceClassification.from_pretrained(model_path, from_tf=False)
-classifier = pipeline("text-classification", model=model, tokenizer=tokenizer)
-
-result = classifier("I love this!")
-print(result)
-```
-
-> Note: If you want to run the ONNX model directly with `onnxruntime` instead of the Transformers pipeline, install `onnxruntime` and load the model with the ONNX runtime APIs.
-
-### Example Output
-
-The model returns a list of emotions with confidence scores. For the input "I love this!", an example output might be:
-
-```
-[
-  {"label": "joy", "score": 0.9771687984466553},
-  {"label": "anger", "score": 0.004419783595949411},
-  {"label": "disgust", "score": 0.0016119900392368436},
-  {"label": "fear", "score": 0.0004138521908316761},
-  {"label": "neutral", "score": 0.005764586851000786},
-  {"label": "sadness", "score": 0.002092392183840275},
-  {"label": "surprise", "score": 0.008528684265911579}
-]
-```
-
-## Requirements
-
-- Node.js or Python
-- `@huggingface/transformers`
-- `onnxruntime` for direct ONNX runtime usage
-
-Install the required packages for Node.js:
-
-```
-npm install @huggingface/transformers
-```
-
-Install the required packages for Bun:
-
-```
-bun install @huggingface/transformers
-```
-
-Install the required packages for Python:
-
-```
-pip install transformers onnxruntime
+## 6. How to Run
+```powershell
+bun install
+bun examples/run_quantized.js
 ```

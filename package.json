@@ -1,5 +1,9 @@
 {
   "dependencies": {
-    "@huggingface/transformers": "^4.2.0"
-  }
+    "@huggingface/transformers": "^4.2.0",
+    "node-llama-cpp": "^3.18.1"
+  },
+  "trustedDependencies": [
+    "node-llama-cpp"
+  ]
 }
