@@ -1,49 +1,81 @@
-# Research Report: The Quantization Paradox in Roberta-Base Emotion Classification
-**Subject:** Optimization of Transformer Models for Edge Inference  
-**Date:** May 2026  
-**Researchers:** Antigravity AI & User  
+# Text-to-Emotion Detector (Optimized)
 
----
+## Description
+This repository contains a fine-tuned DistilRoBERTa-base model for emotion detection in text, optimized for edge performance. The model classifies text into 7 emotion categories: **anger, disgust, fear, joy, neutral, sadness, and surprise**.
 
-## 1. Abstract
-This paper documents a systematic attempt to compress a `RobertaForSequenceClassification` model (330 MB) to an ultra-portable format (< 50 MB) for browser-based and edge runtime environments (Bun/Node.js). We explore multiple quantization strategies including GGUF (1-bit to 8-bit) and ONNX (8-bit, 4-bit, and 2-bit). Our findings indicate a diminishing return in file size reduction beyond 8-bit quantization in the ONNX ecosystem due to metadata overhead, identifying **Int8 Dynamic Quantization** as the optimal "Sweet Spot" for this specific architecture.
+### Research Insight: Optimized for Portability
+The model has been quantized from its original 330 MB size down to **79 MB (Int8 Dynamic)**. Our research found that while 4-bit and 2-bit quantization are possible, they currently add significant metadata overhead in the ONNX format for this architecture; therefore, the provided 8-bit version represents the absolute "sweet spot" for speed, size, and accuracy.
 
-## 2. Experimental Methodology
-We performed sequential optimizations across two primary model container formats:
+## Model Details
+- **Base Model**: DistilRoBERTa-base
+- **Optimization**: Int8 Dynamic Quantization (79 MB)
+- **Training Data**: Transcripts from the Friends TV show
+- **Emotions**: anger, disgust, fear, joy, neutral, sadness, surprise
 
-### Phase A: The GGUF Pathway
-*   **Goal:** Leverage the ultra-low-bit capabilities of the GGML ecosystem.
-*   **Process:** Convered ONNX to PyTorch, then to GGUF using `IQ1_S` (Importance Quantization).
-*   **Result:** Successfully achieved a **11.8 MB** file size.
-*   **Critical Failure:** Lack of robust cross-platform JavaScript bindings for the Roberta architecture in GGUF format led to runtime instantiation errors.
+## Usage
 
-### Phase B: The ONNX Optimization Spectrum
-We pivoted back to the ONNX ecosystem to ensure native compatibility with `onnxruntime` and Transformers.js.
+This repository contains the exported ONNX model and tokenizer. By default, the examples below are configured to use the **optimized 79MB model**.
 
-| Quantization Method | Target Bit-Width | Resulting Size | Observation |
-|---------------------|------------------|----------------|-------------|
-| **Original**        | FP32             | 328.61 MB      | Baseline    |
-| **Dynamic Int8**    | 8-bit            | **79.27 MB**   | **Optimal** |
-| **NBits (Optimized)**| 4-bit            | 173.56 MB      | Size Regressed |
-| **NBits (Extreme)**  | 2-bit            | 167.23 MB      | Size Regressed |
+### Node.js / Bun Example
+Using the quantized model requires specifying the `model_file_name`.
 
-## 3. Analysis of the "Quantization Paradox"
-In our attempt to reach the < 50 MB threshold using 4-bit and 2-bit methods, we observed a **size increase** compared to the 8-bit version. This phenomenon is attributed to two factors:
-1.  **Metadata Overhead:** The `MatMulNBits` operator in ONNX Runtime requires storing scales and zero-points for small blocks (32-128 weights). In a model of this scale, the weight savings are offset by the high density of this metadata.
-2.  **Embedding Resilience:** Standard 4-bit tools often bypass the large embedding table (~150 MB), whereas our 8-bit Dynamic approach successfully compressed the entire graph.
+```javascript
+import { pipeline } from "@huggingface/transformers";
 
-## 4. Conclusion
-For Roberta-based emotion classification, **Int8 Dynamic Quantization** provides the most efficient balance of portability and reliability. It offers a **4.1x compression ratio** while maintaining a high inference score (Joy: 0.989) and native JavaScript support.
+async function main() {
+  // Point to the local directory
+  const classifier = await pipeline("text-classification", "./", {
+      model_file_name: "model_quantized" // Loads the 79MB version
+  });
 
----
+  const result = await classifier("I love this!");
+  console.log(JSON.stringify(result, null, 2));
+}
 
-## 5. Repository Structure
-*   `onnx/model_quantized.onnx`: The final optimized 8-bit model (79 MB).
-*   `quantize_robust.py`: The successful Int8 quantization script.
-*   `examples/run_quantized.js`: The production-ready JavaScript runner.
-
-## 6. How to Run
-```powershell
-bun install
-bun examples/run_quantized.js
+main().catch(console.error);
 ```
+
+### Python Example
+To run the quantized model in Python using `onnxruntime`:
+
+```python
+from optimum.onnxruntime import ORTModelForSequenceClassification
+from transformers import AutoTokenizer, pipeline
+
+# Load the quantized model and tokenizer
+model = ORTModelForSequenceClassification.from_pretrained("./", file_name="onnx/model_quantized.onnx")
+tokenizer = AutoTokenizer.from_pretrained("./")
+
+classifier = pipeline("text-classification", model=model, tokenizer=tokenizer)
+result = classifier("I love this!")
+print(result)
+```
+
+## Optimization Report (Research)
+
+### The Quantization Spectrum
+| Method | Bit-Width | Size | Performance |
+|--------|-----------|------|-------------|
+| Original | FP32 | 328.6 MB | Baseline |
+| **Dynamic Int8** | **8-bit** | **79.3 MB** | **Best Balance** |
+| NBits | 4-bit | 173.6 MB | Size Regressed |
+| NBits | 2-bit | 167.2 MB | Size Regressed |
+
+*Note: 4-bit/2-bit sizes increased because ONNX metadata overhead (scales/zero-points) outweighed the bit-savings for this specific model scale.*
+
+## Requirements
+
+Install the required packages:
+
+```bash
+# For Node.js/Bun
+bun install @huggingface/transformers
+
+# For Python (Optimum handles quantized ONNX easily)
+pip install optimum[onnxruntime] transformers
+```
+
+## Repository Structure
+- `onnx/model_quantized.onnx`: The final optimized 8-bit model (79 MB).
+- `quantize_robust.py`: The script used to generate the 8-bit model.
+- `examples/run_quantized.js`: Production-ready JS runner.
