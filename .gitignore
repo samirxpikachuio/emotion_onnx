@@ -20,7 +20,7 @@ package-lock.json
 pnpm-lock.yaml
 
 # Model / data
-*.onnx
+
 *.bin
 *.pt
 *.safetensors
