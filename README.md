@@ -2,9 +2,7 @@
 ### Optimizing Transformer Models for Edge and Browser Inference
 
 **Project:** Text-to-Emotion Detector (Optimized)  
-**Researchers:** Antigravity AI  
 **Date:** May 2026  
-**Status:** Complete — Production Model Deployed
 
 ---
 
